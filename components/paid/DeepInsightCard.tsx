@@ -1,6 +1,5 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { GoogleGenAI, Type } from '@google/genai';
 import { LightbulbIcon, RefreshIcon } from '../icons/Icons';
 import { useUser } from '../../contexts/UserContext';
 import usePersistentState from '../../hooks/usePersistentState';
@@ -40,39 +39,30 @@ const DeepInsightCard: React.FC = () => {
     }
 
     try {
-      if (!process.env.API_KEY) throw new Error("API key is not configured.");
-      const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-      const userDataString = JSON.stringify(userLogs);
-
-      const response = await ai.models.generateContent({
-        model: "gemini-3-flash-preview",
-        contents: `You are a wellness data analyst for Femiora. Your goal is to find one unique, non-obvious, and potentially meaningful correlation or pattern from the user's entire history. This is a special "Deep Insight".
-        **CRITICAL: Do NOT diagnose or treat. Frame it as a gentle observation.**
-        Analyze the full dataset provided.
-        Respond in the specified JSON format.
-        The title should be short and intriguing (e.g., "A Surprising Link", "Your Weekend Pattern").
-        The insight should be a concise paragraph (2-3 sentences) starting with an observation, e.g., "It looks like..." or "Here's something you may not have noticed...".
-        **User's Data:**
-        ${userDataString}`,
-        config: {
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              title: { type: Type.STRING, description: "A short, intriguing title for the insight." },
-              insight: { type: Type.STRING, description: "The concise paragraph describing the insight." }
-            },
-            required: ["title", "insight"]
-          }
-        }
+      // Call backend API endpoint for deep insight generation
+      const response = await fetch('/api/insights/generate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          userLogs,
+          insightType: 'deep'
+        })
       });
-      
-      if (response.text) {
-        const newInsight = JSON.parse(response.text);
+
+      if (!response.ok) {
+        throw new Error('Failed to generate deep insight');
+      }
+
+      const data = await response.json();
+      const newInsight = data.result;
+
+      if (newInsight && typeof newInsight === 'object') {
         setInsight(newInsight);
         setCachedInsight({ data: newInsight, timestamp: Date.now() });
       } else {
-        throw new Error("Received an empty response from the AI.");
+        throw new Error("Received an invalid response from the AI.");
       }
     } catch (e) {
       console.error(e);
@@ -83,11 +73,6 @@ const DeepInsightCard: React.FC = () => {
   }, [userLogs, cachedInsight, setCachedInsight]);
 
   useEffect(() => {
-    if (!process.env.API_KEY) {
-        setError("This feature is currently unavailable due to a configuration issue.");
-        setIsLoading(false);
-        return;
-    }
     generateInsight();
   }, [generateInsight]);
 

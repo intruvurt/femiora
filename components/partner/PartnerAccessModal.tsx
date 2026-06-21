@@ -47,7 +47,7 @@ const PartnerAccessModal: React.FC = () => {
               You are currently sharing read-only access with <strong className="font-medium text-calm-sage">{user.partnerAccess.partnerEmail}</strong>.
             </p>
             <p className="text-xs text-center text-gray-500 bg-gray-50 p-3 rounded-lg">
-              They can view your logged moods, symptoms, and notes but cannot make any changes. You can revoke access at any time.
+              They can view your logged moods, signals, and notes but cannot make any changes. You can revoke access at any time.
             </p>
             <button
               onClick={handleRevoke}

@@ -42,9 +42,9 @@ const FreeTierBenefits: React.FC = () => {
   ];
   
   return (
-    <div className="py-12 px-4 bg-gradient-to-b from-paper-white/0 to-white rounded-2xl">
+    <div className="py-12 px-4 glass-card">
       <div className="max-w-4xl mx-auto">
-        <h2 className="text-3xl font-serif text-center text-gray-800 mb-12">
+        <h2 className="text-3xl font-serif text-center mb-12" style={{ color: '#4a3f6b' }}>
           What's included, always free
         </h2>
         
@@ -52,15 +52,18 @@ const FreeTierBenefits: React.FC = () => {
           {benefits.map((benefit, index) => (
             <div
               key={index}
-              className={`p-6 rounded-xl border transition-all duration-300 ${benefit.highlight 
-                ? 'border-calm-sage/30 bg-gradient-to-br from-white to-calm-sage/5 shadow-soft' 
-                : 'border-gray-100 bg-white'}`}
+              className={`p-6 rounded-xl transition-all duration-300 ${benefit.highlight 
+                ? 'glass-card-strong hover:shadow-glow' 
+                : 'glass-card'}`}
+              style={benefit.highlight ? {
+                background: 'linear-gradient(145deg, rgba(255,255,255,0.8) 0%, rgba(168, 85, 247, 0.05) 100%)'
+              } : {}}
             >
               <div className="text-3xl mb-4">{benefit.icon}</div>
-              <h3 className="text-lg font-medium text-gray-800 mb-2">
+              <h3 className="text-lg font-medium mb-2" style={{ color: '#4a3f6b' }}>
                 {benefit.title}
               </h3>
-              <p className="text-gray-600 text-sm">{benefit.description}</p>
+              <p className="text-sm" style={{ color: '#6b5b8a' }}>{benefit.description}</p>
             </div>
           ))}
         </div>

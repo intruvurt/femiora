@@ -1,6 +1,5 @@
 
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
-import { GoogleGenAI } from '@google/genai';
 import { SparkleIcon, HomeIcon, RefreshIcon, PrinterIcon, ClipboardIcon, CheckIcon } from '../icons/Icons';
 import SegmentedControl from '../ui/SegmentedControl';
 import { useUser } from '../../contexts/UserContext';
@@ -17,11 +16,6 @@ const ClinicianSummaryView: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [isCopied, setIsCopied] = useState(false);
 
-  useEffect(() => {
-    if (!process.env.API_KEY) {
-      setError("This feature is currently unavailable due to a configuration issue.");
-    }
-  }, []);
 
   const filteredLogs = useMemo(() => {
     if (dateRange === 'all') return userLogs;
@@ -43,31 +37,24 @@ const ClinicianSummaryView: React.FC = () => {
     }
 
     try {
-      if (!process.env.API_KEY) {
-        throw new Error("API key is not configured.");
-      }
-      const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-      const userDataString = JSON.stringify(filteredLogs, null, 2);
-      
-      const response = await ai.models.generateContent({
-        model: "gemini-3-flash-preview",
-        contents: `You are a reflective summary writer. Your task is to synthesize the following user-logged wellness data into a clear, objective, and concise summary that can be used for personal reflection or shared with a trusted support person.
-
-        **Instructions:**
-        1.  **Do NOT diagnose or treat. Keep it observational and neutral.**
-        2.  Present the information factually and neutrally using Markdown formatting.
-        3.  Use clear headings (e.g., \`## Section Title\`).
-        4.  Begin with a brief overview including the date range covered and the total number of entries analyzed.
-        5.  Create a "Sensation Frequency" section, listing the most frequently reported sensations and their counts.
-        6.  Create a "Mood & Sleep Patterns" section, summarizing common moods and the average reported sleep quality (on a scale of 1-5).
-        7.  Create a "Noted Connections" section, highlighting any potential connections observed in the data (e.g., "Tension was often noted on days with reported sleep quality below 3/5.").
-        8.  Keep the entire summary concise and easy to read.
-
-        **User Data:**
-        ${userDataString}`
+      // Call backend API endpoint for clinician summary
+      const response = await fetch('/api/insights/generate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          userLogs: filteredLogs,
+          insightType: 'clinician'
+        })
       });
-      
-      setSummary(response.text);
+
+      if (!response.ok) {
+        throw new Error('Failed to generate clinician summary');
+      }
+
+      const data = await response.json();
+      setSummary(data.result);
 
     } catch (e) {
       console.error(e);

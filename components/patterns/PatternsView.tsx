@@ -64,6 +64,22 @@ const PatternsView: React.FC = () => {
     }
   };
 
+  if (userLogs.length === 0) {
+    return (
+      <div className="min-h-screen bg-serenity flex flex-col items-center justify-center px-6 text-center">
+        <p className="text-xl font-serif mb-3" style={{ color: '#4a3f6b' }}>Patterns</p>
+        <p className="text-sm" style={{ color: '#9f8bc1' }}>Patterns appear after time. There's no rush.</p>
+        <button
+          onClick={() => navigate('home')}
+          className="mt-10 text-sm underline-offset-2 underline transition-colors"
+          style={{ color: '#9f8bc1' }}
+        >
+          Go back
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-paper-white/80 pb-24 md:pb-8">
       <header className="bg-white/80 backdrop-blur-sm border-b border-gray-100 sticky top-0 z-20">

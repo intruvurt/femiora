@@ -1,6 +1,5 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { GoogleGenAI } from '@google/genai';
 import { HomeIcon, SparkleIcon, RefreshIcon } from '../icons/Icons';
 import { useUser } from '../../contexts/UserContext';
 import { useApp } from '../../contexts/AppContext';
@@ -31,26 +30,24 @@ const WeeklySummaryView: React.FC = () => {
     }
 
     try {
-      if (!process.env.API_KEY) throw new Error("API key not configured.");
-      const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-      const userDataString = JSON.stringify(weeklyLogs);
-
-      const response = await ai.models.generateContent({
-        model: 'gemini-3-flash-preview',
-        contents: `You are the Femiora Guide. Analyze the user's wellness data from the last 7 days and create a gentle, reflective summary in Markdown format.
-        **HARD GUARDRAILS:**
-        - **Do not diagnose or treat; keep it observational and reflective.**
-        - **NEVER be prescriptive.** Frame everything as an observation for the user to interpret.
-
-        **Instructions:**
-        - Start with a warm, encouraging opening.
-        - Summarize the week's key themes in moods, symptoms, and sleep patterns factually and gently.
-        - Conclude with one open-ended, non-judgmental question to encourage the user's own reflection.
-        
-        **User Data:** ${userDataString}`,
+      // Call backend API endpoint for weekly summary
+      const response = await fetch('/api/insights/generate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          userLogs: weeklyLogs,
+          insightType: 'weekly'
+        })
       });
 
-      setSummary(response.text);
+      if (!response.ok) {
+        throw new Error('Failed to generate weekly summary');
+      }
+
+      const data = await response.json();
+      setSummary(data.result);
     } catch (e) {
       console.error(e);
       setError("Couldn't generate summary. The AI might be busy. Please try again.");
@@ -60,11 +57,6 @@ const WeeklySummaryView: React.FC = () => {
   }, [weeklyLogs]);
 
   useEffect(() => {
-    if (!process.env.API_KEY) {
-      setError("This feature is currently unavailable due to a configuration issue.");
-      setIsLoading(false);
-      return;
-    }
     generateSummary();
   }, [generateSummary]);
 
@@ -73,15 +65,17 @@ const WeeklySummaryView: React.FC = () => {
       <header className="bg-white/80 dark:bg-dusk-surface/80 backdrop-blur-sm border-b border-gray-100 dark:border-dusk-surface sticky top-0 z-20">
         <div className="max-w-4xl mx-auto px-4 py-4 flex justify-between items-center">
           <div>
-            <h1 className="text-2xl font-serif text-gray-800 dark:text-dusk-text">Weekly Reflection</h1>
-            <p className="text-sm text-gray-500 dark:text-dusk-text-muted">Your AI-powered summary for the last 7 days.</p>
+            <h1 className="text-2xl font-serif text-gray-800 dark:text-dusk-text">Timely Reflection</h1>
+            <p className="text-m text-gray-600 dark:text-dusk-text-muted">Your AI-powered summary for the last 7 days.</p>
+            <p className="text-sm text-gray-555 dark:text-dusk-text-muted">Honesty & transparency brought to you by Ora.</p>
+
           </div>
           <button onClick={() => navigate('home')} className="flex items-center gap-2 text-sm px-3 py-2 rounded-full border border-gray-200 dark:border-dusk-text-muted/20 bg-white dark:bg-dusk-surface hover:bg-gray-50 dark:hover:bg-dusk-bg transition-colors">
             <HomeIcon className="w-5 h-5 text-gray-600 dark:text-dusk-text-muted" />
           </button>
         </div>
       </header>
-      
+
       <main className="max-w-4xl mx-auto px-4 py-8">
         <div className="bg-white dark:bg-dusk-surface p-6 md:p-8 rounded-2xl shadow-soft border border-gray-100 dark:border-transparent">
           {isLoading && (

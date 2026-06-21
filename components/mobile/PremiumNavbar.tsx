@@ -16,11 +16,16 @@ interface NavIconProps {
 }
 
 const NavIcon = React.forwardRef<HTMLButtonElement, Omit<NavIconProps, 'ref'>>(({ icon, label, active = false, badge = null, onClick }, ref) => (
-  <button ref={ref} onClick={() => { onClick(); triggerHapticFeedback(); }} className={`relative flex flex-col items-center space-y-1 w-16 transition-colors z-10 ${active ? 'text-calm-sage' : 'text-gray-400 hover:text-calm-sage'}`}>
+  <button 
+    ref={ref} 
+    onClick={() => { onClick(); triggerHapticFeedback(); }} 
+    className="relative flex flex-col items-center space-y-1 w-16 transition-colors z-10"
+    style={{ color: active ? '#7c3aed' : '#9f8bc1' }}
+  >
     {icon}
     <span className="text-xs font-medium">{label}</span>
-    {badge === 'new' && <span className="absolute top-0 right-3 text-[10px] bg-soft-clay text-white px-1.5 py-0.5 rounded-full">new</span>}
-    {badge === 'premium' && <StarIcon className="absolute top-0 right-3 w-3 h-3 text-soft-clay"/>}
+    {badge === 'new' && <span className="absolute top-0 right-3 text-[10px] text-white px-1.5 py-0.5 rounded-full" style={{ background: '#a855f7' }}>new</span>}
+    {badge === 'premium' && <StarIcon className="absolute top-0 right-3 w-3 h-3" style={{ color: '#a855f7' }}/>}
   </button>
 ));
 
@@ -65,17 +70,17 @@ const PremiumNavbar: React.FC = () => {
   };
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 bg-white/80 backdrop-blur-lg border-t border-gray-100 z-40" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+    <div className="fixed bottom-0 left-0 right-0 z-40 glass-card-strong" style={{ borderRadius: 0, borderLeft: 0, borderRight: 0, borderBottom: 0, paddingBottom: 'env(safe-area-inset-bottom)' }}>
       {!isFree && (
-        <div className="absolute -top-7 left-1/2 transform -translate-x-1/2 bg-gradient-to-r from-calm-sage to-mist-blue text-white px-4 py-1 rounded-t-lg text-xs font-medium uppercase tracking-wider">
+        <div className="absolute -top-7 left-1/2 transform -translate-x-1/2 text-white px-4 py-1 rounded-t-lg text-xs font-medium uppercase tracking-wider" style={{ background: 'linear-gradient(135deg, #a855f7 0%, #7c3aed 100%)' }}>
           {tier}
         </div>
       )}
       <div ref={navRef} className="relative flex justify-around items-center px-2 py-2">
         {/* Dynamic sliding indicator */}
         <div 
-          className="absolute top-1/2 -translate-y-1/2 h-10 bg-calm-sage/10 rounded-full transition-all duration-500 ease-[cubic-bezier(0.65,0,0.35,1)]" 
-          style={indicatorStyle}
+          className="absolute top-1/2 -translate-y-1/2 h-10 rounded-full transition-all duration-500 ease-[cubic-bezier(0.65,0,0.35,1)]" 
+          style={{ ...indicatorStyle, background: 'rgba(168, 85, 247, 0.15)' }}
         />
         
         {/* First half of nav items */}
@@ -87,11 +92,13 @@ const PremiumNavbar: React.FC = () => {
         <div className="relative -top-5 z-20">
           <button 
             onClick={handleAddClick}
-            className={`bg-gradient-to-r from-calm-sage to-mist-blue rounded-full p-4 shadow-lg transition-all transform hover:-translate-y-1 ${isPulsing ? 'scale-110' : ''}`}>
+            className={`rounded-full p-4 shadow-glow transition-all transform hover:-translate-y-1 ${isPulsing ? 'scale-110' : ''}`}
+            style={{ background: 'linear-gradient(135deg, #a855f7 0%, #7c3aed 100%)' }}
+          >
             <PlusIcon className="w-7 h-7 text-white" />
           </button>
           {isPremium && (
-            <div className="absolute -top-1 -right-1 w-6 h-6 bg-soft-clay rounded-full flex items-center justify-center border-2 border-white">
+            <div className="absolute -top-1 -right-1 w-6 h-6 rounded-full flex items-center justify-center border-2 border-white" style={{ background: '#ec4899' }}>
               <StarIcon className="w-3 h-3 text-white" />
             </div>
           )}

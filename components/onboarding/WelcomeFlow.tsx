@@ -1,240 +1,224 @@
-import React, { useState, useEffect } from 'react';
-import {
-  FeatherIcon,
-  LockIcon,
-  LeafIcon,
-  TrendingUpIcon,
-  DropletIcon,
-  MoonIcon,
-  TagIcon,
-  SparkleIcon,
-} from '../icons/Icons';
+import React, { useState, useEffect, useRef } from 'react';
 import { useUser } from '../../contexts/UserContext';
 
-const intentOptions = [
-  { id: 'changes', label: "I'm noticing changes in how I feel" },
-  { id: 'rhythms', label: 'I want to understand my personal rhythms' },
-  { id: 'different', label: "I feel different lately — not sure why" },
-  { id: 'curious', label: "I'm just curious about my patterns" },
-  { id: 'returning', label: "I've been here before — back to reflect" },
-];
+// Silent analytics helper — fires and forgets, never blocks UI
+const track = (event: string, payload?: Record<string, unknown>) => {
+  try {
+    // Replace with your real analytics client (e.g. analytics.track(event, payload))
+    console.debug('[analytics]', event, payload ?? '');
+  } catch {
+    // never throw
+  }
+};
 
-const focusOptions = [
-  {
-    id: 'energy',
-    label: 'Energy levels throughout the day',
-    description: 'This helps Femiora surface patterns — never diagnose.',
-    icon: <TrendingUpIcon className="w-7 h-7" />,
-  },
-  {
-    id: 'mood',
-    label: 'Mood tone — light, heavy, calm, tense',
-    description: 'This helps Femiora surface patterns — never diagnose.',
-    icon: <FeatherIcon className="w-7 h-7" />,
-  },
-  {
-    id: 'sleep',
-    label: 'Sleep quality and restfulness',
-    description: 'This helps Femiora surface patterns — never diagnose.',
-    icon: <MoonIcon className="w-7 h-7" />,
-  },
-  {
-    id: 'focus',
-    label: 'Focus and mental clarity',
-    description: 'This helps Femiora surface patterns — never diagnose.',
-    icon: <SparkleIcon className="w-7 h-7" />,
-  },
-  {
-    id: 'temperature',
-    label: 'Body temperature sensations (warm, cool, flushed)',
-    description: 'This helps Femiora surface patterns — never diagnose.',
-    icon: <TagIcon className="w-7 h-7" />,
-  },
-  {
-    id: 'stress',
-    label: 'Stress pressure or ease',
-    description: 'This helps Femiora surface patterns — never diagnose.',
-    icon: <LockIcon className="w-7 h-7" />,
-  },
-  {
-    id: 'motivation',
-    label: 'Motivation — what moves you?',
-    description: 'This helps Femiora surface patterns — never diagnose.',
-    icon: <LeafIcon className="w-7 h-7" />,
-  },
-  {
-    id: 'appetite',
-    label: 'Appetite shifts — hunger, cravings, satisfaction',
-    description: 'This helps Femiora surface patterns — never diagnose.',
-    icon: <TagIcon className="w-7 h-7" />,
-  },
-  {
-    id: 'cycles',
-    label: 'Personal cadence — recurring phases in your rhythm',
-    description: 'This helps Femiora surface patterns — never diagnose.',
-    icon: <DropletIcon className="w-7 h-7" />,
-  },
-];
+const SCREENS = [
+  'arrival',
+  'reframe',
+  'agency',
+  'ora',
+  'firstEntry',
+  'exit',
+] as const;
+
+type Screen = (typeof SCREENS)[number];
 
 const WelcomeFlow: React.FC = () => {
-  const [step, setStep] = useState(0);
-  const [exiting, setExiting] = useState(false);
-  const [isEntering, setIsEntering] = useState(true);
-  const [selectedIntent, setSelectedIntent] = useState('');
-  const [selectedFocusAreas, setSelectedFocusAreas] = useState<string[]>([]);
-  const { completeOnboarding, updateUser } = useUser();
+  const { completeOnboarding, updateUser, saveLog } = useUser();
 
+  const [screen, setScreen] = useState<Screen>('arrival');
+  const [mode, setMode] = useState<'write' | 'observe' | null>(null);
+  const [entryText, setEntryText] = useState('');
+  const [animState, setAnimState] = useState<'in' | 'visible' | 'out'>('in');
+  const [exitCTAVisible, setExitCTAVisible] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Fade-in on screen mount
   useEffect(() => {
-    setIsEntering(true);
-    const timer = requestAnimationFrame(() => {
-      setIsEntering(false);
+    setAnimState('in');
+    const raf = requestAnimationFrame(() => {
+      requestAnimationFrame(() => setAnimState('visible'));
     });
-    return () => cancelAnimationFrame(timer);
-  }, [step]);
+    return () => cancelAnimationFrame(raf);
+  }, [screen]);
 
-  const handleToggleFocusArea = (id: string) => {
-    setSelectedFocusAreas((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
-    );
+  // Delayed CTA on exit screen
+  useEffect(() => {
+    if (screen === 'exit') {
+      setExitCTAVisible(false);
+      const t = setTimeout(() => setExitCTAVisible(true), 500);
+      return () => clearTimeout(t);
+    }
+  }, [screen]);
+
+  // Fire view events silently
+  useEffect(() => {
+    const events: Record<Screen, string> = {
+      arrival: 'onboarding_view_arrival',
+      reframe: 'onboarding_view_reframe',
+      agency: 'onboarding_view_agency',
+      ora: 'onboarding_introduce_ora',
+      firstEntry: 'onboarding_view_first_entry',
+      exit: 'onboarding_view_exit',
+    };
+    track(events[screen]);
+  }, [screen]);
+
+  const advance = (next: Screen) => {
+    setAnimState('out');
+    setTimeout(() => setScreen(next), 350);
   };
 
-  const steps = [
-    {
-      title: 'Why are you here?',
-      content: 'What brought you to Femiora today?',
-      cta: 'Continue',
-      isStepValid: selectedIntent.length > 0,
-    },
-    {
-      title: 'What would you like to gently observe?',
-      content: 'You can adjust this anytime.',
-      cta: 'Continue',
-      isStepValid: selectedFocusAreas.length > 0,
-    },
-    {
-      title: 'Before we begin: Femiora is not medical advice.',
-      content:
-        "You’re here to reflect, not to be diagnosed. Your notes belong to you. Insights are observations — not prescriptions. If you ever need clinical support, we’ll gently guide you there.",
-      cta: 'I understand — let’s begin.',
-      isStepValid: true,
-    },
-  ];
+  const handleAgencyChoice = (choice: 'write' | 'observe') => {
+    setMode(choice);
+    track('onboarding_preference_selected', { mode: choice });
+    advance('ora');
+  };
 
-  const handleNext = async () => {
-    if (step === 0) {
-      await updateUser({ settings: { onboardingIntent: selectedIntent } });
-    }
-    if (step === 1) {
-      await updateUser({ settings: { focusAreas: selectedFocusAreas } });
-    }
-
-    setExiting(true);
-    setTimeout(() => {
-      if (step === steps.length - 1) {
-        completeOnboarding();
-      } else {
-        setStep((prev) => prev + 1);
-        setExiting(false);
+  const handleFirstEntry = async () => {
+    const trimmed = entryText.trim();
+    if (trimmed) {
+      track('first_entry_created', {
+        length_bucket:
+          trimmed.length < 80 ? 'short' : trimmed.length < 300 ? 'medium' : 'long',
+      });
+      try {
+        await saveLog({ note: trimmed });
+      } catch {
+        // non-blocking — entry loss here is acceptable; don't surface errors to user
       }
-    }, 400);
+    } else {
+      track('first_entry_skipped');
+    }
+    advance('exit');
   };
 
-  const currentStep = steps[step];
+  const handleComplete = async () => {
+    track('onboarding_complete');
+    if (mode) {
+      await updateUser({ settings: { onboardingIntent: mode } }).catch(() => {});
+    }
+    completeOnboarding();
+  };
 
-  const animationClass = exiting
-    ? 'opacity-0 -translate-y-8'
-    : isEntering
-    ? 'opacity-0 translate-y-8'
-    : 'opacity-100 translate-y-0';
+  const animClass =
+    animState === 'in'
+      ? 'opacity-0 translate-y-6'
+      : animState === 'out'
+      ? 'opacity-0 -translate-y-6'
+      : 'opacity-100 translate-y-0';
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-warm-sand to-calm-teal flex flex-col justify-center">
-      <div className="max-w-xl mx-auto py-12 px-4 w-full">
-        <div
-          key={step}
-          className={`text-center transition-all duration-400 ease-in-out ${animationClass}`}
-        >
-          <h1 className="text-3xl font-serif text-gray-800 mb-4">
-            {currentStep.title}
-          </h1>
-          <p className="text-lg text-gray-700 mb-8 leading-relaxed">
-            {currentStep.content}
-          </p>
+    <div className="min-h-screen bg-serenity flex flex-col items-center justify-center px-6">
+      <div
+        className={`w-full max-w-md text-center transition-all duration-350 ease-in-out ${animClass}`}
+        key={screen}
+      >
+        {screen === 'arrival' && (
+          <>
+            <p className="text-2xl md:text-3xl font-serif leading-relaxed mb-12" style={{ color: '#4a3f6b' }}>
+              You don't have to track anything perfectly here.
+            </p>
+            <button onClick={() => advance('reframe')} className="btn-serenity w-full py-4 px-6 text-base">
+              Continue
+            </button>
+          </>
+        )}
 
-          {step === 0 && (
-            <div className="space-y-3 mb-8">
-              {intentOptions.map((option) => {
-                const isSelected = selectedIntent === option.id;
-                return (
-                  <button
-                    key={option.id}
-                    onClick={() => setSelectedIntent(option.id)}
-                    className={`w-full text-left px-5 py-4 rounded-2xl border-2 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-mist-blue ${
-                      isSelected
-                        ? 'border-calm-sage bg-white/70 shadow-soft'
-                        : 'border-white/60 bg-white/40 hover:border-white'
-                    }`}
-                  >
-                    <span className="text-sm font-medium text-gray-800">
-                      {option.label}
-                    </span>
-                  </button>
-                );
-              })}
+        {screen === 'reframe' && (
+          <>
+            <p className="text-2xl md:text-3xl font-serif leading-loose mb-12" style={{ color: '#4a3f6b' }}>
+              Femiora notices patterns over time.
+              <br />
+              <span className="text-xl" style={{ color: '#6b5b8a' }}>Even when you forget.</span>
+              <br />
+              <span className="text-xl" style={{ color: '#6b5b8a' }}>Even when you're not sure.</span>
+            </p>
+            <button onClick={() => advance('agency')} className="btn-serenity w-full py-4 px-6 text-base">
+              Continue
+            </button>
+          </>
+        )}
+
+        {screen === 'agency' && (
+          <>
+            <p className="text-2xl md:text-3xl font-serif mb-10" style={{ color: '#4a3f6b' }}>
+              How do you want to be here today?
+            </p>
+            <div className="flex flex-col gap-4">
+              <button
+                onClick={() => handleAgencyChoice('write')}
+                className="glass-card border-2 border-transparent hover:border-purple-300 text-left px-6 py-5 rounded-2xl transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-purple-400"
+              >
+                <span className="text-base" style={{ color: '#4a3f6b' }}>
+                  I want to write when something comes up.
+                </span>
+              </button>
+              <button
+                onClick={() => handleAgencyChoice('observe')}
+                className="glass-card border-2 border-transparent hover:border-purple-300 text-left px-6 py-5 rounded-2xl transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-purple-400"
+              >
+                <span className="text-base" style={{ color: '#4a3f6b' }}>
+                  I just want to observe quietly for now.
+                </span>
+              </button>
             </div>
-          )}
+          </>
+        )}
 
-          {step === 1 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
-              {focusOptions.map((option) => {
-                const isSelected = selectedFocusAreas.includes(option.id);
-                return (
-                  <button
-                    key={option.id}
-                    onClick={() => handleToggleFocusArea(option.id)}
-                    className={`flex flex-col items-start text-left p-4 rounded-2xl border-2 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-mist-blue ${
-                      isSelected
-                        ? 'border-calm-sage bg-white/80 shadow-soft'
-                        : 'border-white/60 bg-white/40 hover:border-white'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 mb-2 text-calm-sage">
-                      {option.icon}
-                      <span className="text-sm font-medium text-gray-800">
-                        {option.label}
-                      </span>
-                    </div>
-                    <span className="text-xs text-gray-600">
-                      {option.description}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+        {screen === 'ora' && (
+          <>
+            <p className="text-3xl md:text-4xl font-serif mb-3" style={{ color: '#4a3f6b' }}>
+              This is Ora.
+            </p>
+            <p className="text-base leading-relaxed mb-12" style={{ color: '#6b5b8a' }}>
+              She doesn't correct you.
+              <br />
+              She notices what returns.
+            </p>
+            <button onClick={() => advance('firstEntry')} className="btn-serenity w-full py-4 px-6 text-base">
+              Continue
+            </button>
+          </>
+        )}
 
-          <button
-            onClick={handleNext}
-            disabled={!currentStep.isStepValid}
-            className="w-full py-4 px-6 bg-calm-sage text-white rounded-full 
-                       hover:bg-opacity-90 transition-all transform hover:-translate-y-1
-                       shadow-lg hover:shadow-xl focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-mist-blue
-                       disabled:bg-gray-400 disabled:shadow-none disabled:transform-none disabled:cursor-not-allowed"
-          >
-            {currentStep.cta}
-          </button>
-        </div>
-
-        <div className="flex justify-center mt-12 space-x-2">
-          {steps.map((_, i) => (
-            <div
-              key={i}
-              className={`w-2 h-2 rounded-full transition-all duration-500 ${
-                i === step ? 'bg-calm-sage w-8' : 'bg-gray-300'
-              }`}
+        {screen === 'firstEntry' && (
+          <>
+            <p className="text-xl md:text-2xl font-serif mb-6" style={{ color: '#4a3f6b' }}>
+              Anything you want to leave here today.
+            </p>
+            <textarea
+              ref={textareaRef}
+              value={entryText}
+              onChange={(e) => setEntryText(e.target.value)}
+              rows={5}
+              className="w-full glass-card rounded-2xl px-5 py-4 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-purple-300 mb-6"
+              style={{ color: '#4a3f6b', background: 'rgba(255,255,255,0.35)' }}
             />
-          ))}
-        </div>
+            <button
+              onClick={handleFirstEntry}
+              className="btn-serenity w-full py-4 px-6 text-base"
+            >
+              {entryText.trim() ? 'Leave it here' : 'Continue'}
+            </button>
+          </>
+        )}
+
+        {screen === 'exit' && (
+          <>
+            <p className="text-2xl md:text-3xl font-serif mb-12" style={{ color: '#4a3f6b' }}>
+              There's nothing to keep up with.
+            </p>
+            <div
+              className={`transition-all duration-400 ease-in-out ${
+                exitCTAVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
+              }`}
+            >
+              <button onClick={handleComplete} className="btn-serenity w-full py-4 px-6 text-base">
+                Enter Femiora
+              </button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

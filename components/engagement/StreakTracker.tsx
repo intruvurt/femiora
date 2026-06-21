@@ -1,5 +1,5 @@
-
 import React from 'react';
+import { useState, useEffect } from 'react';
 import { FlameIcon } from '../icons/Icons';
 import { useUser } from '../../contexts/UserContext';
 
@@ -10,26 +10,26 @@ const StreakTracker: React.FC = () => {
     const isHotStreak = streak >= 5;
 
     return (
-        <div className={`
-            relative overflow-hidden rounded-2xl border p-6 text-center flex flex-col items-center justify-center
-            ${isHotStreak 
-                ? 'bg-gradient-to-br from-soft-clay/10 to-dawn-pink/20 border-soft-clay/30' 
-                : 'bg-white dark:bg-dusk-surface border-gray-100 dark:border-transparent shadow-soft'}
-            transition-all duration-500
-        `}>
-             <div className={`
-                p-3 rounded-full mb-3
-                ${isHotStreak ? 'bg-soft-clay/20' : 'bg-calm-sage/10 dark:bg-calm-sage/20'}
-             `}>
-                <FlameIcon className={`
-                    w-8 h-8 
-                    ${isHotStreak ? 'text-soft-clay' : 'text-calm-sage dark:text-calm-sage'}
-                `} />
+        <div 
+            className="glass-card relative overflow-hidden p-6 text-center flex flex-col items-center justify-center transition-all duration-500"
+            style={isHotStreak ? { 
+                background: 'linear-gradient(135deg, rgba(236, 72, 153, 0.15) 0%, rgba(168, 85, 247, 0.15) 100%)',
+                borderColor: 'rgba(236, 72, 153, 0.3)'
+            } : {}}
+        >
+             <div 
+                className="p-3 rounded-full mb-3"
+                style={{ background: isHotStreak ? 'rgba(236, 72, 153, 0.2)' : 'rgba(168, 85, 247, 0.15)' }}
+             >
+                <FlameIcon 
+                    className="w-8 h-8" 
+                    style={{ color: isHotStreak ? '#ec4899' : '#a855f7' }}
+                />
              </div>
-             <h3 className="text-3xl font-bold text-gray-800 dark:text-dusk-text">{streak}</h3>
-             <p className="text-sm text-gray-500 dark:text-dusk-text-muted">Day Streak</p>
+             <h3 className="text-3xl font-bold" style={{ color: '#4a3f6b' }}>{streak}</h3>
+             <p className="text-sm" style={{ color: '#9f8bc1' }}>Day Streak</p>
              {isHotStreak && (
-                <div className="mt-2 text-xs font-bold text-soft-clay animate-pulse">
+                <div className="mt-2 text-xs font-bold animate-pulse-soft" style={{ color: '#ec4899' }}>
                     ON FIRE!
                 </div>
              )}

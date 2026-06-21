@@ -1,6 +1,6 @@
-
 import React from 'react';
 import type { UserLog, Cycle, Sensation } from './api';
+
 
 export interface UpgradeTrigger {
   id: string; // Unique ID for this trigger type, used for dismissal tracking

@@ -37,11 +37,24 @@ const FreeTierDashboard: React.FC = () => {
 
   return (
     <>
-      <div className="bg-paper-white/50 min-h-screen pb-24 md:pb-0">
-        <main className="max-w-4xl mx-auto px-4 py-8 md:py-12">
+      <div className="min-h-screen bg-serenity pb-24 md:pb-0">
+        {/* Decorative stars */}
+        <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
+          <div className="floating-star" style={{ top: '5%', left: '10%', animationDelay: '0s' }} />
+          <div className="floating-star" style={{ top: '15%', right: '15%', animationDelay: '1s' }} />
+          <div className="floating-star" style={{ top: '45%', left: '5%', animationDelay: '2s' }} />
+          <div className="floating-star" style={{ top: '70%', right: '10%', animationDelay: '0.5s' }} />
+        </div>
+
+        <main className="max-w-4xl mx-auto px-4 py-8 md:py-12 relative z-10">
           <header className="text-center mb-12">
-            <h1 className="text-3xl md:text-4xl font-serif text-gray-800">Welcome to Femiora</h1>
-            <p className="text-gray-600 mt-2">A space to notice your experience.</p>
+            <div className="mb-6 animate-float">
+              <div className="inline-flex items-center justify-center w-20 h-20 rounded-full glass-card-strong glow-purple">
+                <span className="text-4xl">🌸</span>
+              </div>
+            </div>
+            <h1 className="text-3xl md:text-4xl font-serif mb-2" style={{ color: '#4a3f6b' }}>Welcome to Femiora</h1>
+            <p className="mt-2" style={{ color: '#6b5b8a' }}>A space to notice your experience.</p>
           </header>
 
           {trigger && (
@@ -60,20 +73,21 @@ const FreeTierDashboard: React.FC = () => {
             <div className="space-y-8">
               <StreakTracker />
               <EducationalSnippetCard />
+              
               {/* Weekly Summary Upsell Card */}
-              <div className="relative overflow-hidden rounded-2xl bg-white shadow-soft border border-gray-100 flex flex-col items-center justify-center text-center p-6">
-                  <div className="absolute inset-0 bg-gradient-to-br from-soft-clay/10 to-mist-blue/10"></div>
-                  <div className="relative z-10">
-                      <div className="inline-block p-3 rounded-full bg-white shadow-md mb-4">
-                          <SparkleIcon className="w-8 h-8 text-soft-clay" />
+              <div className="glass-card relative overflow-hidden p-6">
+                  <div className="absolute inset-0" style={{ background: 'linear-gradient(135deg, rgba(168, 85, 247, 0.05) 0%, rgba(236, 72, 153, 0.05) 100%)' }}></div>
+                  <div className="relative z-10 text-center">
+                      <div className="inline-block p-3 rounded-full glass-card-strong mb-4 shadow-glow">
+                          <SparkleIcon className="w-8 h-8" style={{ color: '#a855f7' }} />
                       </div>
-                      <h3 className="font-serif text-xl text-gray-800">Unlock Weekly AI Summaries</h3>
-                      <p className="text-sm text-gray-600 mt-2 mb-4">Get a personalized reflection on your week, helping you see patterns more clearly.</p>
-                      <div className="p-3 rounded-lg bg-gray-50 border border-gray-200 text-left text-xs text-gray-500 blur-sm select-none">
-                          <p className="font-medium text-gray-600">This past week, it looks like...</p>
+                      <h3 className="font-serif text-xl mb-2" style={{ color: '#4a3f6b' }}>Unlock Weekly AI Summaries</h3>
+                      <p className="text-sm mt-2 mb-4" style={{ color: '#6b5b8a' }}>Get a personalized reflection on your week, helping you see patterns more clearly.</p>
+                      <div className="p-3 rounded-lg text-left text-xs blur-sm select-none" style={{ background: 'rgba(255,255,255,0.5)', color: '#9f8bc1' }}>
+                          <p className="font-medium" style={{ color: '#6b5b8a' }}>This past week, it looks like...</p>
                           <p>Your energy levels were highest on days when you slept more than 7 hours. Headaches appeared most often on Tuesday and Thursday. A gentle question for you...</p>
                       </div>
-                      <button onClick={openUpgradeModal} className="mt-6 flex items-center justify-center gap-2 text-sm px-6 py-3 rounded-full bg-calm-sage text-white hover:bg-opacity-90 transition-colors shadow-lg">
+                      <button onClick={openUpgradeModal} className="btn-serenity mt-6 flex items-center justify-center gap-2 mx-auto">
                           <LockIcon className="w-4 h-4" />
                           Upgrade to Read
                       </button>
@@ -85,10 +99,10 @@ const FreeTierDashboard: React.FC = () => {
            <div className="text-center mb-12">
               <button 
                 onClick={() => navigate('patterns')}
-                className="inline-flex items-center gap-2 px-6 py-3 bg-white border border-gray-200 rounded-full text-calm-sage font-medium hover:bg-calm-sage/10 hover:shadow-soft transition-all"
+                className="btn-glass inline-flex items-center gap-2 px-6 py-3"
               >
-                <ChartIcon className="w-5 h-5" />
-                View My Patterns
+                <ChartIcon className="w-5 h-5" style={{ color: '#7c3aed' }} />
+                <span style={{ color: '#7c3aed' }}>View My Patterns</span>
               </button>
             </div>
           
@@ -103,7 +117,7 @@ const FreeTierDashboard: React.FC = () => {
       </div>
 
       <div className={`fixed bottom-28 md:bottom-10 right-1/2 translate-x-1/2 md:right-10 md:translate-x-0 z-50 transition-all duration-300 ${showSaveConfirmation ? 'opacity-100' : 'opacity-0 -translate-y-4 pointer-events-none'}`}>
-        <div className="flex items-center gap-3 bg-calm-sage text-white rounded-full px-4 py-2 shadow-lg">
+        <div className="flex items-center gap-3 rounded-full px-4 py-2 shadow-glow" style={{ background: 'linear-gradient(135deg, #a855f7 0%, #7c3aed 100%)', color: 'white' }}>
           <CheckCircleIcon className="w-5 h-5" />
           <span className="text-sm font-medium">Observation Saved</span>
         </div>

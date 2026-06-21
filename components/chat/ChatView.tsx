@@ -1,23 +1,36 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { HomeIcon, SparkleIcon, ArrowRightIcon } from '../icons/Icons';
 import { useUser } from '../../contexts/UserContext';
 import { useApp } from '../../contexts/AppContext';
-import { buildOraSystemPrompt } from '../../utils/oraPrompt';
 
 interface ChatMessage {
   role: 'user' | 'model';
   text: string;
+  action?: OraAction;
 }
 
-type OraChatRequest = {
-  message: string;
-  history: ChatMessage[];
-  recentLogs: unknown[];
+type OraAction = {
+  type: 'log_entry' | 'view_patterns' | 'view_journal' | 'view_cycles' | 'export_summary';
+  label: string;
+  reason: string;
+};
+
+type SseEvent =
+  | { t: 'd'; c: string }
+  | { t: 'action'; payload: OraAction }
+  | { t: 'done' };
+
+const ACTION_VIEW_MAP: Record<OraAction['type'], string> = {
+  log_entry: 'home',
+  view_patterns: 'patterns',
+  view_journal: 'journal',
+  view_cycles: 'patterns',
+  export_summary: 'weeklySummary',
 };
 
 const ChatView: React.FC = () => {
   const { logs: userLogs } = useUser();
-  const { navigate } = useApp();
+  const { navigate, openLogModal } = useApp();
 
   const [history, setHistory] = useState<ChatMessage[]>([]);
   const [userInput, setUserInput] = useState('');
@@ -26,104 +39,129 @@ const ChatView: React.FC = () => {
 
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
+  // Auto-scroll on new content
   useEffect(() => {
-    if (chatContainerRef.current) {
-      chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
-    }
+    chatContainerRef.current?.scrollTo({ top: chatContainerRef.current.scrollHeight, behavior: 'smooth' });
   }, [history]);
 
-  useEffect(() => {
-    return () => {
-      abortRef.current?.abort();
-    };
-  }, []);
+  // Abort stream on unmount
+  useEffect(() => () => { abortRef.current?.abort(); }, []);
 
-  const streamFromServer = async (payload: OraChatRequest) => {
+  const handleAction = useCallback((action: OraAction) => {
+    if (action.type === 'log_entry') {
+      openLogModal();
+    } else {
+      navigate(ACTION_VIEW_MAP[action.type] as any);
+    }
+  }, [navigate, openLogModal]);
+
+  const sendMessage = useCallback(async () => {
+    const text = userInput.trim();
+    if (!text || isLoading) return;
+
+    setError(null);
+    setUserInput('');
+    setIsLoading(true);
+
+    const historySnapshot = [...history];
+    const recentLogs = userLogs.slice(-14);
+
+    // Optimistic: add user message + empty model placeholder
+    setHistory(prev => [...prev, { role: 'user', text }, { role: 'model', text: '' }]);
+
     abortRef.current?.abort();
     const ac = new AbortController();
     abortRef.current = ac;
 
-    const res = await fetch('/api/ora/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal: ac.signal,
-    });
+    try {
+      const res = await fetch('/api/ora/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ message: text, history: historySnapshot, recentLogs }),
+        signal: ac.signal,
+      });
 
-    if (!res.ok) {
-      let msg = 'The AI guide could not respond. Please try again.';
-      try {
-        const data = await res.json();
-        if (typeof data?.error === 'string') msg = data.error;
-      } catch {
-        // ignore
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error((data as any)?.error ?? `Error ${res.status}`);
       }
-      throw new Error(msg);
-    }
 
-    if (!res.body) {
-      throw new Error('Streaming not supported in this environment.');
-    }
+      if (!res.body) throw new Error('Streaming not supported in this environment.');
 
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder('utf-8');
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buf = '';
+      let pendingAction: OraAction | null = null;
 
-    let done = false;
-    while (!done) {
-      const { value, done: doneReading } = await reader.read();
-      done = doneReading;
-      if (value) {
-        const chunk = decoder.decode(value, { stream: true });
+      const flushBuf = () => {
+        const lines = buf.split('\n\n');
+        buf = lines.pop() ?? '';
+        for (const block of lines) {
+          const dataLine = block.split('\n').find(l => l.startsWith('data: '));
+          if (!dataLine) continue;
+          const raw = dataLine.slice(6).trim();
+          if (!raw) continue;
+          try {
+            const event = JSON.parse(raw) as SseEvent;
+            if (event.t === 'd') {
+              setHistory(prev => {
+                const next = [...prev];
+                const last = next[next.length - 1];
+                if (last?.role === 'model') {
+                  next[next.length - 1] = { ...last, text: last.text + event.c };
+                }
+                return next;
+              });
+            } else if (event.t === 'action') {
+              pendingAction = event.payload;
+            }
+          } catch { /* malformed */ }
+        }
+      };
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        flushBuf();
+      }
+
+      // Attach action to the final model message
+      if (pendingAction) {
+        const action = pendingAction;
         setHistory(prev => {
           const next = [...prev];
-          next[next.length - 1] = { role: 'model', text: next[next.length - 1].text + chunk };
+          const last = next[next.length - 1];
+          if (last?.role === 'model') {
+            next[next.length - 1] = { ...last, action };
+          }
           return next;
         });
       }
-    }
-  };
-
-  const handleSendMessage = async () => {
-    if (!userInput.trim() || isLoading) return;
-
-    setError(null);
-    const text = userInput.trim();
-    setUserInput('');
-    setIsLoading(true);
-
-    // Keep the last 14 days for context
-    const recentLogs = userLogs.slice(-14);
-
-    // Snapshot history BEFORE we add the placeholder model message
-    const historySnapshot = [...history];
-
-    // Add the user message + placeholder model message for streaming
-    setHistory(prev => [...prev, { role: 'user', text }, { role: 'model', text: '' }]);
-
-    const payload: OraChatRequest = {
-      message: text,
-      history: historySnapshot, // send existing history only; server will append new message
-      recentLogs,
-    };
-
-    try {
-      await streamFromServer(payload);
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : "The AI guide couldn't respond. Please try again.";
-      setError(msg);
-
-      // Remove the placeholder model message if it failed
+    } catch (e: any) {
+      if (e?.name === 'AbortError') return;
+      setError(e instanceof Error ? e.message : 'Ora could not respond. Please try again.');
+      // Remove empty model placeholder
       setHistory(prev => {
         const next = [...prev];
-        // If last message is model placeholder, remove it
-        if (next.length > 0 && next[next.length - 1].role === 'model' && next[next.length - 1].text === '') {
+        if (next[next.length - 1]?.role === 'model' && next[next.length - 1].text === '') {
           next.pop();
         }
         return next;
       });
     } finally {
       setIsLoading(false);
+      inputRef.current?.focus();
+    }
+  }, [userInput, isLoading, history, userLogs, openLogModal]);
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
     }
   };
 
@@ -132,8 +170,8 @@ const ChatView: React.FC = () => {
       <header className="bg-white/80 backdrop-blur-sm border-b border-gray-100 sticky top-0 z-20">
         <div className="max-w-4xl mx-auto px-4 py-4 flex justify-between items-center">
           <div>
-            <h1 className="text-2xl font-serif text-gray-800">AI Insight Companion</h1>
-            <p className="text-sm text-gray-500">Your reflective guide for patterns and shifts.</p>
+            <h1 className="text-2xl font-serif text-gray-800">Ora</h1>
+            <p className="text-sm text-gray-500">Noticing patterns with you.</p>
           </div>
           <button
             onClick={() => navigate('home')}
@@ -149,57 +187,82 @@ const ChatView: React.FC = () => {
         className="flex-1 max-w-4xl mx-auto w-full px-4 py-8 space-y-4 overflow-y-auto"
       >
         {history.length === 0 && !isLoading && !error && (
-          <div className="text-center text-gray-600 p-8 bg-white rounded-2xl shadow-soft border border-gray-100">
-            <SparkleIcon className="w-12 h-12 text-calm-sage mx-auto mb-4" />
-            <h2 className="text-xl font-serif text-gray-800">Hello, I’m Ora.</h2>
-            <p className="mt-2">
-              Ask about patterns you’re noticing—sleep, mood shifts, stress, timing changes. Example: “Is there a link
-              between my tension and sleep?”
+          <div className="text-center p-8 bg-white rounded-2xl shadow-soft border border-gray-100">
+            <SparkleIcon className="w-12 h-12 mx-auto mb-4" style={{ color: '#a855f7' }} />
+            <h2 className="text-xl font-serif text-gray-800 mb-2">Hello, I'm Ora.</h2>
+            <p className="text-sm text-gray-500 leading-relaxed">
+              Tell me what you've been noticing — in your body, your sleep, your energy. I'll reflect what I see in your patterns.
             </p>
           </div>
         )}
 
-        {history.map((msg, index) => (
-          <div key={index} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-            <div
-              className={`max-w-lg p-3 rounded-2xl ${
-                msg.role === 'user' ? 'bg-calm-sage text-white' : 'bg-white shadow-soft'
-              }`}
-            >
-              <p className="text-sm whitespace-pre-wrap">{msg.text}</p>
+        {history.map((msg, i) => (
+          <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+            <div className="max-w-lg space-y-2">
+              <div
+                className={`p-4 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap ${
+                  msg.role === 'user'
+                    ? 'bg-purple-600 text-white rounded-br-sm'
+                    : 'bg-white shadow-soft text-gray-700 rounded-bl-sm'
+                }`}
+              >
+                {msg.text || (isLoading && i === history.length - 1 && (
+                  <span className="inline-flex gap-1">
+                    <span className="w-1.5 h-1.5 bg-gray-300 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                    <span className="w-1.5 h-1.5 bg-gray-300 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                    <span className="w-1.5 h-1.5 bg-gray-300 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                  </span>
+                ))}
+              </div>
+
+              {msg.action && (
+                <div className="bg-purple-50 border border-purple-100 rounded-xl p-3">
+                  <p className="text-xs text-purple-500 mb-2">{msg.action.reason}</p>
+                  <button
+                    onClick={() => handleAction(msg.action!)}
+                    className="text-sm font-medium text-purple-700 hover:text-purple-900 transition-colors flex items-center gap-1"
+                  >
+                    {msg.action.label}
+                    <ArrowRightIcon className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         ))}
 
-        {isLoading && (
-          <div className="flex justify-start">
-            <div className="max-w-lg p-3 rounded-2xl bg-white shadow-soft flex items-center space-x-2">
-              <span className="w-2 h-2 bg-gray-300 rounded-full animate-pulse delay-0"></span>
-              <span className="w-2 h-2 bg-gray-300 rounded-full animate-pulse delay-150"></span>
-              <span className="w-2 h-2 bg-gray-300 rounded-full animate-pulse delay-300"></span>
-            </div>
+        {error && (
+          <div className="text-center">
+            <p className="text-sm text-red-500 mb-2">{error}</p>
+            <button
+              onClick={() => { setError(null); inputRef.current?.focus(); }}
+              className="text-xs text-gray-400 hover:text-gray-600 underline transition-colors"
+            >
+              Dismiss and try again
+            </button>
           </div>
         )}
-
-        {error && <p className="text-red-500 text-sm text-center">{error}</p>}
       </main>
 
-      <footer className="sticky bottom-0 left-0 right-0 bg-white/80 backdrop-blur-sm border-t border-gray-100 pb-24 md:pb-0">
+      <footer className="sticky bottom-0 bg-white/80 backdrop-blur-sm border-t border-gray-100 pb-24 md:pb-0">
         <div className="max-w-4xl mx-auto p-4">
           <div className="flex items-center bg-white border border-gray-200 rounded-full shadow-soft p-1">
             <input
+              ref={inputRef}
               type="text"
               value={userInput}
-              onChange={(e) => setUserInput(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
-              placeholder="Ask about your patterns..."
-              className="flex-1 w-full bg-transparent px-4 py-2 text-gray-700 placeholder-gray-400 focus:outline-none"
-              disabled={isLoading || !!error}
+              onChange={e => setUserInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="What have you been noticing?"
+              maxLength={6000}
+              className="flex-1 bg-transparent px-4 py-2 text-sm text-gray-700 placeholder-gray-400 focus:outline-none"
+              disabled={isLoading}
             />
             <button
-              onClick={handleSendMessage}
-              disabled={isLoading || !userInput.trim() || !!error}
-              className="p-2 rounded-full bg-calm-sage text-white disabled:bg-gray-300 transition-colors"
+              onClick={sendMessage}
+              disabled={isLoading || !userInput.trim()}
+              className="p-2 rounded-full transition-colors disabled:opacity-40"
+              style={{ background: '#a855f7', color: 'white' }}
             >
               <ArrowRightIcon className="w-5 h-5" />
             </button>

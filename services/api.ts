@@ -1,250 +1,219 @@
+// services/api.ts
+// Client-safe types and fetch functions.
+// All types are standalone — no server or DB imports.
 
-import { db, getUserId, supabase } from '../lib/db';
-import * as schema from '../db/schema';
-import { eq, and, desc } from 'drizzle-orm/sql';
-import type { UserSettings } from '../db/schema';
+export { sensations } from './api.shared';
+export type { Sensation, DailyLog } from './api.shared';
 
-// --- Canonical Data Models & Types ---
-export const sensations = ['Headache', 'Hot Flash', 'Brain Fog', 'Fatigue', 'Bloating', 'Irritability'] as const;
-export type Sensation = (typeof sensations)[number];
+// ─── Types ────────────────────────────────────────────────────────────────────
 
+export type Tier = 'free' | 'core' | 'premium';
+export type AppState = 'onboarding' | 'dashboard';
+export type Theme = 'light' | 'dark';
 
-// Re-exporting inferred types from the schema
-export type UserProfile = typeof schema.users.$inferSelect;
-export type UserLog = typeof schema.logs.$inferSelect;
-export type Reflection = typeof schema.reflections.$inferSelect;
-export type Milestone = typeof schema.milestones.$inferSelect;
-export type Cycle = typeof schema.cycles.$inferSelect;
-export type { UserSettings };
-
-export type Tier = UserProfile['tier'];
-export type Theme = UserProfile['settings']['theme'];
-export type View = 'home' | 'patterns' | 'journal' | 'profile' | 'chat' | 'clinicianSummary' | 'partnerView' | 'trendsView' | 'liveCoach' | 'weeklySummary';
-export type PartnerAccess = UserProfile['partnerAccess'];
-
-export interface DailyLog {
-  mood?: UserLog['mood'];
-  sleep?: number;
-  note?: string;
-  sensations?: Sensation[];
-}
-
-const getDateString = (date: Date): string => {
-    return date.toISOString().split('T')[0];
+export type UserSettings = {
+  name: string;
+  theme: Theme;
+  remindersEnabled: boolean;
+  reminderTime: string;
+  customPrompts: string[];
+  focusAreas: string[];
+  onboardingIntent: string;
 };
 
-const getDefaultUserProfile = (id: string, name: string = ''): Omit<UserProfile, 'createdAt'> => ({
-    id,
-    tier: 'free',
-    appState: 'onboarding',
-    settings: {
-        name,
-        theme: 'light',
-        remindersEnabled: true,
-        reminderTime: '08:00',
-        customPrompts: [],
-        focusAreas: [],
-        onboardingIntent: '',
-    },
-    partnerAccess: { enabled: false, partnerEmail: null },
-    currentStreak: 0,
-    lastLogDate: '',
-});
+export type PartnerAccess = {
+  enabled: boolean;
+  partnerEmail: string | null;
+};
 
+export type UserProfile = {
+  id: string;
+  email: string;
+  tier: Tier;
+  appState: AppState;
+  settings: UserSettings;
+  partnerAccess: PartnerAccess;
+  currentStreak: number;
+  lastLogDate: string;
+  createdAt: Date;
+};
 
-// --- API Functions ---
+export type UserLog = {
+  id: string;
+  userId: string;
+  date: string;
+  mood: 'Happy' | 'Calm' | 'Energetic' | 'Tired' | 'Anxious' | 'Okay' | 'Stressed' | null;
+  sleep: number | null;
+  note: string | null;
+  sensations: string[] | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
 
-export const fetchUserData = async (): Promise<{ user: UserProfile; logs: UserLog[]; reflections: Reflection[]; milestones: Milestone[]; cycles: Cycle[] }> => {
-  const userId = await getUserId();
-  
-  // Fetch user profile
-  let user = await db.query.users.findFirst({
-    where: eq(schema.users.id, userId),
+export type Reflection = {
+  id: string;
+  userId: string;
+  dateGenerated: string;
+  title: string;
+  description: string;
+  confidence: 'high' | 'medium' | 'low';
+  trend: 'improving' | 'stable' | 'declining';
+  feedback: 'helpful' | 'not_helpful' | null;
+  createdAt: Date;
+};
+
+export type Milestone = {
+  id: string;
+  userId: string;
+  days: number;
+  dateAchieved: string;
+  celebrated: boolean;
+  createdAt: Date;
+};
+
+export type Cycle = {
+  id: string;
+  userId: string;
+  startDate: string;
+  periodDays: string[];
+  createdAt: Date;
+};
+
+export type View =
+  | 'home'
+  | 'patterns'
+  | 'chat'
+  | 'journal'
+  | 'profile'
+  | 'weeklySummary'
+  | 'trendsView'
+  | 'liveCoach'
+  | 'clinicianSummary'
+  | 'partnerView'
+  | 'sitWithIt';
+
+// ─── HTTP client ──────────────────────────────────────────────────────────────
+
+const API = (import.meta as any).env?.VITE_API_BASE_URL ?? 'http://localhost:3001';
+
+async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API}${path}`, {
+    ...init,
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
   });
-
-  // If user profile doesn't exist, create a default one (for first-time users)
-  if (!user) {
-    const { data: { user: authUser } } = await supabase.auth.getUser();
-    const newUserProfileData = getDefaultUserProfile(userId, authUser?.user_metadata?.full_name || '');
-    const insertedUsers = await db.insert(schema.users).values(newUserProfileData).returning();
-    user = insertedUsers[0];
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error((body as any).error ?? `API error ${res.status}`);
   }
-  
-  // Fetch all other data related to the user
-  const [logs, reflections, milestones, cycles] = await Promise.all([
-    db.query.logs.findMany({ where: eq(schema.logs.userId, userId), orderBy: [schema.logs.date] }),
-    db.query.reflections.findMany({ where: eq(schema.reflections.userId, userId), orderBy: [desc(schema.reflections.dateGenerated)] }),
-    db.query.milestones.findMany({ where: eq(schema.milestones.userId, userId) }),
-    db.query.cycles.findMany({ where: eq(schema.cycles.userId, userId), orderBy: [schema.cycles.startDate] }),
-  ]);
-
-  return { user, logs, reflections, milestones, cycles };
-};
-
-export const saveLog = async (logToSave: DailyLog): Promise<{logs: UserLog[], user: UserProfile}> => {
-    const userId = await getUserId();
-    const today = new Date();
-    const todayStr = getDateString(today);
-    
-    // Upsert log entry for today
-    const existingLog = await db.query.logs.findFirst({
-        where: and(eq(schema.logs.userId, userId), eq(schema.logs.date, todayStr))
-    });
-
-    if (existingLog) {
-        await db.update(schema.logs)
-          .set({ ...logToSave, updatedAt: new Date() })
-          .where(eq(schema.logs.id, existingLog.id));
-    } else {
-        await db.insert(schema.logs).values({
-            userId,
-            date: todayStr,
-            ...logToSave,
-        });
-    }
-
-    // Update streak logic
-    const userProfile = await db.query.users.findFirst({ where: eq(schema.users.id, userId) });
-    if (!userProfile) throw new Error("User profile not found.");
-
-    let { currentStreak, lastLogDate } = userProfile;
-    if (lastLogDate !== todayStr) {
-        const yesterday = getDateString(new Date(Date.now() - 86400000));
-        currentStreak = (lastLogDate === yesterday) ? currentStreak + 1 : 1;
-        lastLogDate = todayStr;
-        
-        await db.update(schema.users)
-          .set({ currentStreak, lastLogDate })
-          .where(eq(schema.users.id, userId));
-    }
-    
-    const [updatedLogs, updatedUser] = await Promise.all([
-        db.query.logs.findMany({ where: eq(schema.logs.userId, userId), orderBy: [schema.logs.date] }),
-        db.query.users.findFirst({ where: eq(schema.users.id, userId) })
-    ]);
-
-    return { logs: updatedLogs, user: updatedUser! };
+  return res.json() as Promise<T>;
 }
 
-export const updateUserProfile = async (updates: Partial<Omit<UserProfile, 'settings' | 'partnerAccess' | 'id' | 'createdAt'>> & { settings?: Partial<UserSettings>, partnerAccess?: Partial<PartnerAccess> }): Promise<UserProfile> => {
-    const userId = await getUserId();
-    const currentUser = await db.query.users.findFirst({ where: eq(schema.users.id, userId) });
-    if (!currentUser) throw new Error("User not found");
+// ─── Bootstrap ────────────────────────────────────────────────────────────────
 
-    const { settings, partnerAccess, ...topLevelUpdates } = updates;
-
-    const finalUpdate: Partial<UserProfile> = {
-        ...topLevelUpdates,
-        settings: { ...currentUser.settings, ...settings },
-        partnerAccess: { ...currentUser.partnerAccess, ...partnerAccess },
-    };
-
-    const [updatedUser] = await db.update(schema.users).set(finalUpdate).where(eq(schema.users.id, userId)).returning();
-    return updatedUser;
+export async function fetchUserData(): Promise<{
+  user: UserProfile;
+  logs: UserLog[];
+  reflections: Reflection[];
+  milestones: Milestone[];
+  cycles: Cycle[];
+}> {
+  return apiFetch('/api/user/me');
 }
 
-export const saveReflections = async (reflections: Omit<Reflection, 'id' | 'userId' | 'createdAt' | 'feedback' | 'dateGenerated'>[]): Promise<Reflection[]> => {
-    const userId = await getUserId();
-    // For simplicity, we'll clear old reflections and insert new ones.
-    // In a real app, you might want more sophisticated logic.
-    await db.delete(schema.reflections).where(eq(schema.reflections.userId, userId));
-    
-    if (reflections.length > 0) {
-        const todayStr = getDateString(new Date());
-        const reflectionsToInsert = reflections.map(r => ({ ...r, userId, dateGenerated: todayStr }));
-        await db.insert(schema.reflections).values(reflectionsToInsert);
-    }
-    
-    return db.query.reflections.findMany({ where: eq(schema.reflections.userId, userId), orderBy: [desc(schema.reflections.dateGenerated)] });
-};
+// ─── User profile ─────────────────────────────────────────────────────────────
 
-export const saveReflectionFeedback = async (reflectionId: string, feedback: 'helpful' | 'not_helpful'): Promise<Reflection[]> => {
-    const userId = await getUserId();
-    await db.update(schema.reflections)
-        .set({ feedback })
-        .where(and(eq(schema.reflections.id, reflectionId), eq(schema.reflections.userId, userId)));
-    
-    return db.query.reflections.findMany({ where: eq(schema.reflections.userId, userId), orderBy: [desc(schema.reflections.dateGenerated)] });
+export async function updateUserProfile(
+  patch: Partial<Omit<UserProfile, 'id' | 'createdAt' | 'settings' | 'partnerAccess'>> & {
+    settings?: Partial<UserSettings>;
+    partnerAccess?: Partial<PartnerAccess>;
+  }
+): Promise<UserProfile> {
+  const { user } = await apiFetch<{ user: UserProfile }>('/api/user/me', {
+    method: 'PATCH',
+    body: JSON.stringify(patch),
+  });
+  return user;
 }
 
-export const addMilestone = async (milestone: Omit<Milestone, 'id' | 'userId' | 'celebrated' | 'createdAt'>): Promise<Milestone[]> => {
-    const userId = await getUserId();
-    await db.insert(schema.milestones).values({ ...milestone, userId, celebrated: false });
-    return db.query.milestones.findMany({ where: eq(schema.milestones.userId, userId) });
-};
+export async function resetAllData(): Promise<{ user: UserProfile }> {
+  return apiFetch('/api/user/me/data', { method: 'DELETE' });
+}
 
-export const markMilestoneAsCelebrated = async (milestoneId: string): Promise<Milestone[]> => {
-    const userId = await getUserId();
-    await db.update(schema.milestones)
-        .set({ celebrated: true })
-        .where(and(eq(schema.milestones.id, milestoneId), eq(schema.milestones.userId, userId)));
-        
-    return db.query.milestones.findMany({ where: eq(schema.milestones.userId, userId) });
-};
+export async function signOut(): Promise<void> {
+  await apiFetch('/api/auth/logout', { method: 'POST' });
+}
 
-export const logPeriodDay = async (date: string): Promise<Cycle[]> => {
-    const userId = await getUserId();
-    const latestCycle = await db.query.cycles.findFirst({
-        where: eq(schema.cycles.userId, userId),
-        orderBy: [desc(schema.cycles.startDate)]
-    });
+// ─── Logs ─────────────────────────────────────────────────────────────────────
 
-    const twentyDaysAfterLastStart = latestCycle ? new Date(latestCycle.startDate) : null;
-    if (twentyDaysAfterLastStart) twentyDaysAfterLastStart.setDate(twentyDaysAfterLastStart.getDate() + 20);
+export async function saveLog(
+  entry: import('./api.shared').DailyLog
+): Promise<{ logs: UserLog[]; user: UserProfile }> {
+  const { user } = await apiFetch<{ log: UserLog; user: UserProfile }>('/api/log', {
+    method: 'POST',
+    body: JSON.stringify(entry),
+  });
+  const logs = await apiFetch<UserLog[]>('/api/log');
+  return { logs, user };
+}
 
-    if (!latestCycle || (twentyDaysAfterLastStart && new Date(date) > twentyDaysAfterLastStart)) {
-        await db.insert(schema.cycles).values({ userId, startDate: date, periodDays: [date] });
-    } else {
-        const newPeriodDays = [...new Set([...latestCycle.periodDays, date])].sort();
-        await db.update(schema.cycles)
-            .set({ periodDays: newPeriodDays })
-            .where(eq(schema.cycles.id, latestCycle.id));
-    }
-    
-    return db.query.cycles.findMany({ where: eq(schema.cycles.userId, userId), orderBy: [schema.cycles.startDate] });
-};
+// ─── Reflections ──────────────────────────────────────────────────────────────
 
-export const removePeriodDay = async (date: string): Promise<Cycle[]> => {
-    const userId = await getUserId();
-    const cycles = await db.query.cycles.findMany({
-        where: eq(schema.cycles.userId, userId),
-        orderBy: [desc(schema.cycles.startDate)]
-    });
-    
-    const cycleToUpdate = cycles.find(c => c.periodDays.includes(date));
+export async function saveReflections(
+  reflections: Omit<Reflection, 'id' | 'userId' | 'createdAt' | 'feedback'>[]
+): Promise<Reflection[]> {
+  const { reflections: updated } = await apiFetch<{ reflections: Reflection[] }>('/api/reflections', {
+    method: 'POST',
+    body: JSON.stringify({ reflections }),
+  });
+  return updated;
+}
 
-    if (cycleToUpdate) {
-        const newPeriodDays = cycleToUpdate.periodDays.filter(d => d !== date);
-        await db.update(schema.cycles)
-            .set({ periodDays: newPeriodDays })
-            .where(eq(schema.cycles.id, cycleToUpdate.id));
-    }
+export async function saveReflectionFeedback(
+  reflectionId: string,
+  feedback: 'helpful' | 'not_helpful'
+): Promise<Reflection[]> {
+  const { reflections } = await apiFetch<{ reflections: Reflection[] }>(
+    `/api/reflections/${reflectionId}/feedback`,
+    { method: 'PATCH', body: JSON.stringify({ feedback }) }
+  );
+  return reflections;
+}
 
-    return db.query.cycles.findMany({ where: eq(schema.cycles.userId, userId), orderBy: [schema.cycles.startDate] });
-};
+// ─── Milestones ───────────────────────────────────────────────────────────────
 
+export async function addMilestone(data: {
+  days: number;
+  dateAchieved: string;
+}): Promise<Milestone[]> {
+  const { milestones } = await apiFetch<{ milestones: Milestone[] }>('/api/milestone', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+  return milestones;
+}
 
-export const resetAllData = async (): Promise<{ user: UserProfile }> => {
-    const userId = await getUserId();
-    // Delete all user-related data, but keep the user profile itself
-    await Promise.all([
-        db.delete(schema.logs).where(eq(schema.logs.userId, userId)),
-        db.delete(schema.reflections).where(eq(schema.reflections.userId, userId)),
-        db.delete(schema.milestones).where(eq(schema.milestones.userId, userId)),
-        db.delete(schema.cycles).where(eq(schema.cycles.userId, userId)),
-    ]);
-    
-    // Reset the user profile to its default state
-    const defaultProfile = getDefaultUserProfile(userId, (await supabase.auth.getUser()).data.user?.user_metadata?.full_name);
-    const [updatedUser] = await db.update(schema.users).set(defaultProfile).where(eq(schema.users.id, userId)).returning();
-    
-    return { user: updatedUser };
-};
+export async function markMilestoneAsCelebrated(milestoneId: string): Promise<Milestone[]> {
+  const { milestones } = await apiFetch<{ milestones: Milestone[] }>(
+    `/api/milestone/${milestoneId}`,
+    { method: 'PUT', body: JSON.stringify({ celebrated: true }) }
+  );
+  return milestones;
+}
 
-export const signOut = async (): Promise<void> => {
-    const { error } = await supabase.auth.signOut();
-    if (error) {
-        console.error("Error signing out:", error);
-        throw error;
-    }
-};
+// ─── Cycles / period days ─────────────────────────────────────────────────────
+
+export async function logPeriodDay(date: string): Promise<Cycle[]> {
+  const { cycles } = await apiFetch<{ cycles: Cycle[] }>('/api/cycle/period', {
+    method: 'POST',
+    body: JSON.stringify({ date }),
+  });
+  return cycles;
+}
+
+export async function removePeriodDay(date: string): Promise<Cycle[]> {
+  const { cycles } = await apiFetch<{ cycles: Cycle[] }>(`/api/cycle/period/${date}`, {
+    method: 'DELETE',
+  });
+  return cycles;
+}

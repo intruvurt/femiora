@@ -1,6 +1,5 @@
 
 import React, { useState, useCallback, useEffect } from 'react';
-import { GoogleGenAI, Type } from '@google/genai';
 import { HomeIcon, SparkleIcon, TrendingUpIcon, RefreshIcon } from '../icons/Icons';
 import SimpleChart, { ChartData } from '../charts/SimpleChart';
 import { useUser } from '../../contexts/UserContext';
@@ -26,11 +25,6 @@ const TrendsView: React.FC = () => {
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    useEffect(() => {
-        if (!process.env.API_KEY) {
-            setError("This feature is currently unavailable due to a configuration issue.");
-        }
-    }, []);
 
     const generateAnalysis = useCallback(async (currentQuery: string) => {
         if (!currentQuery.trim()) return;
@@ -40,60 +34,24 @@ const TrendsView: React.FC = () => {
         setAnalysis(null);
 
         try {
-            if (!process.env.API_KEY) throw new Error("API key is not configured.");
-            
-            const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-            const userDataString = JSON.stringify(userLogs, null, 2);
-
-            const response = await ai.models.generateContent({
-                model: "gemini-3-flash-preview",
-                contents: `You are a data analyst for Femiora. Your goal is to analyze the user's wellness data based on their question and provide a gentle, insightful summary and optional chart data.
-                - **Do not diagnose or treat; keep it observational and reflective.**
-                - Analyze the full dataset provided.
-                - Respond in the specified JSON format.
-                - For chart data, provide appropriate labels and datasets. For time-based queries, labels should be dates or months. For comparisons, labels should be the categories being compared.
-                - The summary should be in Markdown format.
-
-                **User's Question:** "${currentQuery}"
-
-                **User's Data:**
-                ${userDataString}`,
-                config: {
-                    responseMimeType: "application/json",
-                    responseSchema: {
-                        type: Type.OBJECT,
-                        properties: {
-                            summary: { type: Type.STRING },
-                            chartData: {
-                                type: Type.OBJECT,
-                                properties: {
-                                    type: { type: Type.STRING, enum: ['bar', 'line'] },
-                                    labels: { type: Type.ARRAY, items: { type: Type.STRING } },
-                                    datasets: { 
-                                        type: Type.ARRAY, 
-                                        items: { 
-                                            type: Type.OBJECT,
-                                            properties: {
-                                                label: { type: Type.STRING },
-                                                data: { type: Type.ARRAY, items: { type: Type.NUMBER } },
-                                            },
-                                            required: ["label", "data"]
-                                        }
-                                    }
-                                },
-                                required: ["type", "labels", "datasets"]
-                            },
-                        },
-                        required: ["summary"]
-                    }
-                }
+            // Call backend API endpoint for trends analysis
+            const response = await fetch('/api/insights/generate', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    userLogs,
+                    insightType: 'trends'
+                })
             });
 
-            if (response.text) {
-                setAnalysis(JSON.parse(response.text));
-            } else {
-                throw new Error("Received an empty response from the AI.");
+            if (!response.ok) {
+                throw new Error('Failed to generate trends analysis');
             }
+
+            const data = await response.json();
+            setAnalysis(data.result);
 
         } catch (e) {
             console.error(e);

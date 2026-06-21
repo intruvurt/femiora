@@ -25,6 +25,21 @@ const defaultPrompts = [
     "How did your sleep last night show up in your day?",
     "Is there anything you're leaving behind from today?",
     "What was the emotional texture of your day?",
+    "What felt heavy today and where did you feel it?",
+"When did your body feel most like itself today?",
+"Was there a moment your body asked for something and you listened or didn’t?",
+"What felt easier than expected today?",
+"Did anything tighten or soften as the day went on?",
+"What kind of tired showed up today?",
+"Was there a moment you felt grounded without trying?",
+"What did your body respond well to today food movement rest silence?",
+"Did your mood shift without a clear reason?",
+"What felt overstimulating even if it seemed small?",
+"Where did you feel warmth or comfort today?",
+"Did your pace feel rushed steady or slow?",
+"Was there a moment you wanted to withdraw or lean in?",
+"What did your body tolerate today that it usually resists?",
+"If today had a physical temperature what would it be?",
 ];
 
 const LogEntryModal: React.FC = () => {

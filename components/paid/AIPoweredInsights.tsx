@@ -1,6 +1,5 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { GoogleGenAI, Type } from '@google/genai';
 import PremiumInsightCard from './PremiumInsightCard';
 import { RefreshIcon } from '../icons/Icons';
 import type { Reflection } from '../../services/api';
@@ -40,40 +39,30 @@ const AIPoweredInsights: React.FC = () => {
     }
 
     try {
-      const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-      const userDataString = JSON.stringify(recentLogs, null, 2);
-
-      const response = await ai.models.generateContent({
-        model: "gemini-3-flash-preview",
-        contents: `You are a wellness pattern analyst for Femiora. Your role is to be educational, pattern-based, and reflective.
-        **CRITICAL: Do NOT diagnose or treat. Keep insights observational and gentle.**
-        Analyze the following user data from the last 7 days and generate two concise, gentle insights about potential connections or patterns. Frame them as observations for the user to consider, not as definitive statements.
-        At the end of your description for each insight, add a sentence like "Your feedback on these insights helps me learn what's most helpful for you."
-        Data:\n${userDataString}`,
-        config: {
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                title: { type: Type.STRING },
-                description: { type: Type.STRING },
-                confidence: { type: Type.STRING, enum: ['high', 'medium', 'low'] },
-                trend: { type: Type.STRING, enum: ['improving', 'stable', 'declining'] },
-              },
-              required: ["title", "description", "confidence", "trend"],
-            },
-          },
+      // Call backend API endpoint for insights generation
+      const response = await fetch('/api/insights/generate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
         },
+        body: JSON.stringify({
+          userLogs: recentLogs,
+          insightType: 'general'
+        })
       });
 
-      if (response.text) {
-        const parsedInsights = JSON.parse(response.text);
+      if (!response.ok) {
+        throw new Error('Failed to generate insights');
+      }
+
+      const data = await response.json();
+      const parsedInsights = data.result;
+
+      if (Array.isArray(parsedInsights)) {
         // 3. Save the newly generated insights
         await saveReflections(parsedInsights);
       } else {
-        throw new Error("Received an empty response from the AI.");
+        throw new Error("Received an invalid response from the AI.");
       }
     } catch (e) {
       console.error(e);
@@ -84,11 +73,6 @@ const AIPoweredInsights: React.FC = () => {
   }, [userLogs, reflections, saveReflections]);
 
   useEffect(() => {
-    if (!process.env.API_KEY) {
-      setError("This feature is currently unavailable due to a configuration issue.");
-      setIsLoading(false);
-      return;
-    }
     manageInsights();
   }, [manageInsights]);
 

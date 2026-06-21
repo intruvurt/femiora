@@ -1,84 +1,148 @@
-
-import React, { useState } from 'react';
-import { supabase } from '../../lib/db';
+import React from 'react';
+import { useState } from 'react';
+import { login, signup } from '../../services/auth';
 import { FeatherIcon } from '../icons/Icons';
 
-const AuthFlow: React.FC = () => {
+type AuthMode = 'login' | 'signup' | 'reset';
+
+interface AuthFlowProps {
+    onAuthSuccess?: () => void;
+}
+
+const AuthFlow: React.FC<AuthFlowProps> = ({ onAuthSuccess }) => {
+    const [mode, setMode] = useState<AuthMode>('login');
     const [email, setEmail] = useState('');
+    const [password, setPassword] = useState('');
+    const [name, setName] = useState('');
     const [loading, setLoading] = useState(false);
     const [message, setMessage] = useState('');
     const [error, setError] = useState('');
 
-    const handleLogin = async (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setError('');
         setMessage('');
         setLoading(true);
 
-        const { error } = await supabase.auth.signInWithOtp({
-            email: email,
-            options: {
-                emailRedirectTo: window.location.origin,
-            },
-        });
-
-        if (error) {
-            setError(error.message);
-        } else {
-            setMessage('Check your email for the magic link!');
+        try {
+            if (mode === 'signup') {
+                await signup({ email, password, name: name || undefined });
+                setMessage('Account created! Redirecting...');
+                // Notify parent that auth succeeded
+                if (onAuthSuccess) {
+                    onAuthSuccess();
+                }
+            } else if (mode === 'login') {
+                await login({ email, password });
+                setMessage('Login successful! Redirecting...');
+                // Notify parent that auth succeeded
+                if (onAuthSuccess) {
+                    onAuthSuccess();
+                }
+            }
+        } catch (err: any) {
+            setError(err.response?.data?.error || err.message || 'Authentication failed');
+            setLoading(false);
         }
-        setLoading(false);
     };
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-warm-sand to-calm-teal flex flex-col justify-center">
-            <div className="max-w-sm mx-auto p-8 w-full">
-                <div className="text-center mb-8">
-                    <FeatherIcon className="w-16 h-16 text-calm-sage mx-auto" />
-                    <h1 className="text-3xl font-serif text-gray-800 mt-4">
-                        Your body isn’t breaking. It’s changing.
-                    </h1>
-                    <p className="text-gray-700 mt-3">
-                        Femiora helps you notice the patterns — without fear, without shame, without labels.
-                    </p>
-                    <p className="text-sm text-gray-600 mt-3">
-                        Enter your email to start reflecting.
-                    </p>
-                </div>
+        <div className="auth-shell">
+            <div className="auth-card">
+                <FeatherIcon className="auth-icon" />
+                <h1 className="auth-headline">Your body isn't breaking. It's changing.</h1>
+                <p className="auth-subtitle">
+                    Femiora helps you notice the patterns — without fear, without shame, without labels.
+                </p>
+                <p className="auth-mode-copy">
+                    {mode === 'signup' ? 'Create your account to start reflecting.' : 'Sign in to continue your journey.'}
+                </p>
 
-                <form onSubmit={handleLogin} className="space-y-4">
-                    <div>
-                        <label htmlFor="email" className="sr-only">
-                            Email address
+                <form onSubmit={handleSubmit} className="auth-form">
+                    {mode === 'signup' && (
+                        <label htmlFor="name" className="auth-field">
+                            <span className="sr-only">Name</span>
+                            <input
+                                id="name"
+                                name="name"
+                                type="text"
+                                autoComplete="name"
+                                placeholder="Your name (optional)"
+                                value={name}
+                                onChange={(e) => setName(e.target.value)}
+                                disabled={loading}
+                                className="auth-input"
+                            />
                         </label>
+                    )}
+
+                    <label htmlFor="email" className="auth-field">
+                        <span className="sr-only">Email address</span>
                         <input
                             id="email"
                             name="email"
                             type="email"
                             autoComplete="email"
                             required
-                            className="w-full px-4 py-3 border border-gray-300 rounded-full shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-mist-blue"
                             placeholder="you@example.com"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             disabled={loading}
+                            className="auth-input"
                         />
-                    </div>
+                    </label>
+
+                    <label htmlFor="password" className="auth-field">
+                        <span className="sr-only">Password</span>
+                        <input
+                            id="password"
+                            name="password"
+                            type="password"
+                            autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                            required
+                            placeholder="Password"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            disabled={loading}
+                            className="auth-input"
+                        />
+                    </label>
+
+                    {mode === 'signup' && (
+                        <p className="auth-helper">
+                            Password must be at least 8 characters with 1 uppercase, 1 lowercase, and 1 number.
+                        </p>
+                    )}
 
                     <button
                         type="submit"
                         disabled={loading}
-                        className="w-full py-3 px-6 bg-calm-sage text-white rounded-full 
-                                   font-medium hover:bg-opacity-90 transition-all transform hover:-translate-y-0.5
-                                   shadow-lg hover:shadow-xl focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-mist-blue
-                                   disabled:bg-gray-400 disabled:shadow-none disabled:transform-none disabled:cursor-not-allowed"
+                        className="auth-button"
                     >
-                        {loading ? 'Sending...' : 'Start Reflecting →'}
+                        {loading ? (mode === 'signup' ? 'Creating account...' : 'Signing in...') : (mode === 'signup' ? 'Create Account →' : 'Sign In →')}
                     </button>
                 </form>
 
-                {message && <p className="mt-4 text-center text-sm text-green-600">{message}</p>}
-                {error && <p className="mt-4 text-center text-sm text-red-600">{error}</p>}
+                <div className="auth-switch">
+                    {mode === 'login' ? (
+                        <p>
+                            Don't have an account?{' '}
+                            <button type="button" onClick={() => setMode('signup')} className="auth-link">
+                                Sign up
+                            </button>
+                        </p>
+                    ) : (
+                        <p>
+                            Already have an account?{' '}
+                            <button type="button" onClick={() => setMode('login')} className="auth-link">
+                                Sign in
+                            </button>
+                        </p>
+                    )}
+                </div>
+
+                {message && <p className="auth-feedback success">{message}</p>}
+                {error && <p className="auth-feedback error">{error}</p>}
             </div>
         </div>
     );
