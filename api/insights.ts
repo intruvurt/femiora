@@ -54,7 +54,7 @@ router.post("/generate", async (req, res) => {
       headers: {
         "Authorization": `Bearer ${process.env.OPENROUTER_API_KEY}`,
         "Content-Type": "application/json",
-        "HTTP-Referer": process.env.APP_URL || "https://femiora.app",
+        ...(process.env.APP_URL ? { "HTTP-Referer": process.env.APP_URL } : {}),
         "X-Title": "Femiora"
       },
       body: JSON.stringify({
