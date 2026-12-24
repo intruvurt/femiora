@@ -25,9 +25,10 @@ export function createApp() {
   app.disable("x-powered-by");
   app.use(helmet());
 
+  // Set APP_URL to the site address once it is live.
+  const appUrl = process.env.APP_URL?.trim().replace(/\/+$/, "");
   const allowedOrigins = [
-    "https://femiora.app",
-    "https://www.femiora.app",
+    ...(appUrl ? [appUrl] : []),
     "http://localhost:5173",
     "http://localhost:3000",
     "http://localhost:3001",

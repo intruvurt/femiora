@@ -263,7 +263,7 @@ router.post('/chat', async (req: Request, res: Response) => {
   }
 
   const model = process.env.OPENROUTER_MODEL?.trim() || 'anthropic/claude-sonnet-4-6';
-  const appUrl = process.env.APP_URL?.trim() || 'https://femiora.app';
+  const appUrl = process.env.APP_URL?.trim();
   const appTitle = process.env.APP_TITLE?.trim() || 'Femiora';
 
   const messages: Array<{ role: string; content: string }> = [
@@ -292,7 +292,7 @@ router.post('/chat', async (req: Request, res: Response) => {
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${OPENROUTER_API_KEY}`,
-        'HTTP-Referer': appUrl,
+        ...(appUrl ? { 'HTTP-Referer': appUrl } : {}),
         'X-Title': appTitle,
       },
       body: JSON.stringify({
